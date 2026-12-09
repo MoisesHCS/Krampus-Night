@@ -1,0 +1,16 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Arquivos de exportação/compilação do jogo
+*.exe
+*.x86_64
+*.pck
+*.apk
+*.zip
+builds/
+exports/
+
+# Arquivos temporários de sistema operacional
+Thumbs.db
+.DS_Store
