@@ -1,81 +1,66 @@
 extends Node2D
-## Monta a vila do Krampus' Night lendo o vila.json exportado do jogo HTML.
-## Anexe este script ao nó raiz (Node2D) da cena vila.tscn.
-
-# Se a sua pasta tiver outro nome/caminho, mude só esta linha:
-const BASE := "res://Assets/krampus_night_arte/"
-const PASTAS := ["exterior", "interior", "itens_efeitos", "personagens"]
+## Monta a vila do Krampus' Night lendo o vila.json (exportado do jogo HTML).
+## Anexe ao nó raiz (Node2D) da cena vila.tscn.
 
 @export var krampus_scene: PackedScene = preload("res://Scenes/krampus.tscn")
 @export var cor_noite := Color(0.20, 0.25, 0.48)  # maior = noite mais clara
-@export var energia_luz := 0.8                     # menor = luzes mais fracas
+@export var energia_luz := 1.2                     # menor = luzes mais fracas
 
-var _cache := {}
+const PLACA := "PLACA: \"CASTELO DO REI GELADO - Entrada proibida. O portão só se abrirá ao final da longa noite de Natal.\" (continua em breve...)"
+const PORTAO := "O portão está trancado com correntes de gelo. Algo se move do outro lado... Aqui começa a CONTINUAÇÃO desta história. Em breve!"
+
+var _dados: Dictionary
+var _k: CharacterBody2D
+var _hud: Hud
+var _inter: Array = []
 
 
 func _ready() -> void:
+	Jogo.garantir_acoes()
 	y_sort_enabled = true  # quem está mais embaixo na tela é desenhado na frente
 
-	var arquivo = load(BASE + "dados/vila.json")
-	if arquivo == null or not (arquivo is JSON):
-		push_error("Não achei " + BASE + "dados/vila.json - confira a constante BASE no topo do script.")
+	_dados = Jogo.carregar_json("dados/vila.json")
+	if _dados.is_empty():
 		return
-	var dados: Dictionary = arquivo.data
 
 	_criar_chao()
-	_criar_props(dados)
-	_criar_colisoes(dados)
-	_criar_jogador(dados)
-	_criar_luzes(dados)
+	_criar_props()
+	_criar_colisoes()
+	_criar_jogador()
+	_criar_luzes()
+	_criar_interacoes()
+
+	_hud = Hud.new()
+	add_child(_hud)
+	_mensagem_inicial()
 
 
-func _textura(nome: String) -> Texture2D:
-	if _cache.has(nome):
-		return _cache[nome]
-	var tex: Texture2D = null
-	for pasta in PASTAS:
-		var caminho := "%s%s/%s.png" % [BASE, pasta, nome]
-		if ResourceLoader.exists(caminho):
-			tex = load(caminho)
-			break
-	if tex == null:
-		push_warning("Textura não encontrada: " + nome)
-	_cache[nome] = tex
-	return tex
-
-
+# ---------- mapa ----------
 func _criar_chao() -> void:
 	var chao := Sprite2D.new()
 	chao.name = "Chao"
-	chao.texture = load(BASE + "mapas/vila_chao.png")
+	chao.texture = load(Jogo.BASE + "mapas/vila_chao.png")
 	chao.centered = false
 	chao.z_index = -100  # sempre atrás de tudo
 	add_child(chao)
 
 
-func _criar_props(dados: Dictionary) -> void:
-	for p in dados["props"]:
-		var tex := _textura(p["tex"])
-		if tex == null:
-			continue
-		var s := Sprite2D.new()
-		s.texture = tex
-		s.centered = false
-		# ox/oy = ponto de origem do sprite (0.5, 1 = embaixo no centro)
-		s.offset = Vector2(-p["ox"] * tex.get_width(), -p["oy"] * tex.get_height()).round()
-		s.position = Vector2(p["x"], p["y"])
-		add_child(s)
+func _criar_props() -> void:
+	for p in _dados["props"]:
+		var s := Jogo.sprite(p["tex"], Vector2(p["x"], p["y"]), p["ox"], p["oy"])
+		if s:
+			add_child(s)
 
 
-func _criar_colisoes(dados: Dictionary) -> void:
+func _criar_colisoes() -> void:
 	var corpo := StaticBody2D.new()
 	corpo.name = "Colisoes"
 	add_child(corpo)
-	for r in dados["solids"]:
+	for r in _dados["solids"]:
 		_retangulo(corpo, r["x"], r["y"], r["w"], r["h"])
 	# paredes invisíveis nas bordas do mapa
-	var w: float = dados["size"][0]
-	var h: float = dados["size"][1]
+	var w: float = _dados["size"][0]
+	var h: float = _dados["size"][1]
 	var t := 64.0
 	_retangulo(corpo, -t, -t, w + 2 * t, t)
 	_retangulo(corpo, -t, h, w + 2 * t, t)
@@ -92,20 +77,24 @@ func _retangulo(corpo: StaticBody2D, x: float, y: float, w: float, h: float) -> 
 	corpo.add_child(forma)
 
 
-func _criar_jogador(dados: Dictionary) -> void:
-	var k: CharacterBody2D = krampus_scene.instantiate()
-	k.position = Vector2(dados["playerStart"]["x"], dados["playerStart"]["y"])
-	add_child(k)
+func _criar_jogador() -> void:
+	_k = krampus_scene.instantiate()
+	if Jogo.tem_spawn:
+		_k.position = Jogo.spawn
+		Jogo.tem_spawn = false
+	else:
+		_k.position = Vector2(_dados["playerStart"]["x"], _dados["playerStart"]["y"])
+	add_child(_k)
 
-	var cam := k.get_node_or_null("Camera2D") as Camera2D
+	var cam := _k.get_node_or_null("Camera2D") as Camera2D
 	if cam == null:
 		return
 	cam.zoom = Vector2.ONE
 	cam.offset = Vector2(0, -24)  # centraliza no corpo, não nos pés
 	cam.limit_left = 0
 	cam.limit_top = 0
-	cam.limit_right = int(dados["size"][0])
-	cam.limit_bottom = int(dados["size"][1])
+	cam.limit_right = int(_dados["size"][0])
+	cam.limit_bottom = int(_dados["size"][1])
 
 	# neve cobrindo a tela inteira com o zoom novo
 	var neve := cam.get_node_or_null("NeveCaindo") as GPUParticles2D
@@ -117,49 +106,88 @@ func _criar_jogador(dados: Dictionary) -> void:
 
 
 # ---------- noite e luzes ----------
-func _textura_luz() -> GradientTexture2D:
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.0)
-	tex.width = 256
-	tex.height = 256
-	return tex
-
-
-func _nova_luz(pos: Vector2, raio: float, cor: Color, energia: float) -> PointLight2D:
-	var luz := PointLight2D.new()
-	luz.texture = _textura_luz_cache
-	luz.texture_scale = raio * 2.0 / 256.0
-	luz.position = pos
-	luz.color = cor
-	luz.energy = energia
-	return luz
-
-
-var _textura_luz_cache: GradientTexture2D
-
-
-func _criar_luzes(dados: Dictionary) -> void:
+func _criar_luzes() -> void:
 	var noite := CanvasModulate.new()
 	noite.color = cor_noite
 	add_child(noite)
-
-	_textura_luz_cache = _textura_luz()
-	for l in dados["lights"]:
+	for l in _dados["lights"]:
 		var c: Array = l["color"]
 		var cor := Color8(int(c[0]), int(c[1]), int(c[2]))
-		add_child(_nova_luz(Vector2(l["x"], l["y"]), l["r"], cor, l["a"] * energia_luz))
-
+		add_child(Jogo.nova_luz(Vector2(l["x"], l["y"]), l["r"], cor, l["a"] * energia_luz))
 	# luz fria que acompanha o Krampus
-	var k := get_node_or_null("Krampus")
-	if k == null:
-		for filho in get_children():
-			if filho is CharacterBody2D:
-				k = filho
-	if k:
-		k.add_child(_nova_luz(Vector2(0, -24), 120.0, Color(0.8, 0.8, 1.0), 0.6))
+	_k.add_child(Jogo.nova_luz(Vector2(0, -24), 120.0, Color(0.8, 0.8, 1.0), 0.6))
+
+
+# ---------- interações (tecla E) ----------
+func _criar_interacoes() -> void:
+	for casa_id in _dados["entries"]:
+		for e in _dados["entries"][casa_id]:
+			var pos := Vector2(e["x"], e["y"])
+			_inter.append({"pos": pos, "r": 46.0, "casa": casa_id, "entrada": e})
+			if not e.get("locked", false) and not Jogo.concluidas.get(casa_id, false):
+				_marcador(pos)
+	_inter.append({"pos": Vector2(2090, 720), "r": 46.0, "rotulo": "Ler a placa", "msg": PLACA})
+	_inter.append({"pos": Vector2(2220, 640), "r": 80.0, "rotulo": "Examinar o portão", "msg": PORTAO})
+
+
+func _marcador(pos: Vector2) -> void:
+	var m := Jogo.sprite("marker", pos + Vector2(0, -22))
+	if m == null:
+		return
+	m.z_index = 50
+	add_child(m)
+	var tw := create_tween().set_loops()
+	tw.tween_property(m, "position:y", m.position.y - 4, 0.5)
+	tw.tween_property(m, "position:y", m.position.y, 0.5)
+
+
+func _rotulo(it: Dictionary) -> String:
+	if it.has("casa"):
+		var nome: String = _dados["houses"][it["casa"]]["name"]
+		if not it["entrada"].get("locked", false) and Jogo.concluidas.get(it["casa"], false):
+			return nome + ": já saqueada"
+		return it["entrada"]["label"]
+	return it["rotulo"]
+
+
+func _process(_delta: float) -> void:
+	if _k == null:
+		return
+	if _k.travado:
+		_hud.prompt("")
+		return
+	var melhor := {}
+	var dmin := 1e9
+	for it in _inter:
+		var d := _k.global_position.distance_to(it["pos"])
+		if d < it["r"] and d < dmin:
+			dmin = d
+			melhor = it
+	_hud.prompt("" if melhor.is_empty() else "[E] " + _rotulo(melhor))
+	if not melhor.is_empty() and Input.is_action_just_pressed("interagir"):
+		_agir(melhor)
+
+
+func _agir(it: Dictionary) -> void:
+	if not it.has("casa"):
+		_hud.msg(it["msg"], 7.0)
+		return
+	var casa: String = it["casa"]
+	var e: Dictionary = it["entrada"]
+	if e.get("locked", false):
+		_hud.msg("A porta da frente está trancada. Tente a janela lateral, a porta dos fundos ou a chaminé.", 3.5)
+	elif Jogo.concluidas.get(casa, false):
+		_hud.msg("Esta casa já foi saqueada. Siga para a outra!", 3.0)
+	else:
+		Jogo.casa_id = casa
+		Jogo.casa_entrada = e["id"]
+		_k.travado = true
+		_hud.ir_para("res://Scenes/casa.tscn")
+
+
+func _mensagem_inicial() -> void:
+	if Jogo.concluidas.has("h1") and Jogo.concluidas.has("h2"):
+		_hud.msg("As duas casas foram saqueadas! Total roubado: %d presentes. Siga a estrada até o castelo (leste)." % Jogo.total_presentes(), 8.0)
+	elif not Jogo.intro_vista:
+		Jogo.intro_vista = true
+		_hud.msg("Noite de Natal... Invada as casas da vila, roube os presentes e siga a estrada até o castelo. Aproxime-se das entradas e aperte E.", 7.0)

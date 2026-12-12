@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/casa_builder.gd" id="1_casa"]
+
+[node name="Casa" type="Node2D"]
+script = ExtResource("1_casa")
