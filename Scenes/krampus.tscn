@@ -501,8 +501,8 @@ animations = [{
 "speed": 12.0
 }]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_0mcif"]
-radius = 28.0
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_58gps"]
+size = Vector2(14, 8)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_0mcif"]
 particle_flag_disable_z = true
@@ -518,9 +518,11 @@ script = ExtResource("1_o58rp")
 sprite_frames = SubResource("SpriteFrames_0mcif")
 animation = &"idle_south"
 frame_progress = 0.5238661
+offset = Vector2(0, -22)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=227466127]
-shape = SubResource("CircleShape2D_0mcif")
+position = Vector2(0, -4)
+shape = SubResource("RectangleShape2D_58gps")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1042472505]
 zoom = Vector2(3, 3)

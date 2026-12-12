@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://q6bh5qamqt1w"]
+
+[ext_resource type="Script" uid="uid://bh44ov04v3qw7" path="res://Scripts/vila_builder.gd" id="1_fpit7"]
+
+[node name="Vila" type="Node2D" unique_id=1645629764]
+script = ExtResource("1_fpit7")
