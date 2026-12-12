@@ -5,12 +5,22 @@ extends Node2D
 @export var krampus_scene: PackedScene = preload("res://Scenes/krampus.tscn")
 @export var cor_noite := Color(0.34, 0.37, 0.58)
 
+const NOMES_ESCONDERIJO := {
+	"treein": "a árvore", "sofa": "o sofá", "wardrobe": "o armário", "cabinet": "o armário",
+}
+
 var _dados: Dictionary
 var _k: CharacterBody2D
 var _hud: Hud
 var _saidas: Array = []
 var _animados: Array = []
+var _presentes: Array = []     # {"s": Sprite2D, "pos": Vector2, "pego": bool}
+var _esconderijos: Array = []  # {"pos": Vector2, "nome": String}
+var _marcadores: Array = []
 var _tempo := 0.0
+var _pegos := 0
+var _cota := 0
+var _terminou := false
 
 
 func _ready() -> void:
@@ -19,6 +29,7 @@ func _ready() -> void:
 	_dados = Jogo.carregar_json("dados/casa_%s.json" % Jogo.casa_id)
 	if _dados.is_empty():
 		return
+	_cota = int(_dados["quota"])
 
 	var fundo := Sprite2D.new()
 	fundo.texture = load(Jogo.BASE + "mapas/casa_%s_fundo.png" % Jogo.casa_id)
@@ -28,6 +39,7 @@ func _ready() -> void:
 
 	_decoracao()
 	_moveis()
+	_presentes_criar()
 	_entradas()
 	_colisoes()
 	_jogador()
@@ -35,7 +47,8 @@ func _ready() -> void:
 
 	_hud = Hud.new()
 	add_child(_hud)
-	_hud.msg("%s - esgueire-se pela casa. Segure SHIFT para andar devagar." % _dados["name"], 4.5)
+	_atualizar_hud()
+	_hud.msg("%s - pegue presentes (E) e esconda-se nos móveis. Segure SHIFT para andar devagar." % _dados["name"], 5.0)
 
 
 func _add(s: Sprite2D, z := 0) -> Sprite2D:
@@ -45,12 +58,12 @@ func _add(s: Sprite2D, z := 0) -> Sprite2D:
 	return s
 
 
+# ---------- construção ----------
 func _decoracao() -> void:
 	for r in _dados["rugs"]:
 		_add(Jogo.sprite(r[0], Vector2(r[1], r[2]), 0.5, 0.5), -90)
 	for d in _dados["decor"]:
 		_add(Jogo.sprite(d[0], Vector2(d[1], d[2]), 0.5, 0.5), -80)
-	# janelas decorativas na parede norte
 	var janelas := [[100, 52], [560, 52]] if Jogo.casa_id == "h1" else [[110, 52], [610, 52]]
 	for j in janelas:
 		_add(Jogo.sprite("win_in", Vector2(j[0], j[1]), 0.5, 0.5), -80)
@@ -71,6 +84,20 @@ func _moveis() -> void:
 			add_child(s)
 			if prefixo != "":
 				_animados.append({"s": s, "prefixo": prefixo, "periodo": periodo})
+		if f.has("hide"):
+			_esconderijos.append({
+				"pos": Vector2(f["hide"][0], f["hide"][1]),
+				"nome": NOMES_ESCONDERIJO.get(nome, "o móvel"),
+			})
+
+
+func _presentes_criar() -> void:
+	for p in _dados["presents"]:  # [x, y, cor]
+		var pos := Vector2(p[0], p[1])
+		var s := Jogo.sprite("present_%d" % int(p[2]), pos, 0.5, 0.5)
+		if s:
+			add_child(s)
+			_presentes.append({"s": s, "pos": pos, "pego": false})
 
 
 func _entradas() -> void:
@@ -81,8 +108,13 @@ func _entradas() -> void:
 				_add(Jogo.sprite("door_in", Vector2(e["x"], 78)), -70)
 			"window":
 				_add(Jogo.sprite("win_open", Vector2(e["x"], 52), 0.5, 0.5), -70)
-		var desloc := 22.0 if e["kind"] == "fire" else 24.0
-		_saidas.append({"id": chave, "pos": Vector2(e["x"], e["y"] + desloc), "label": e["label"]})
+		var fogo: bool = e["kind"] == "fire"
+		_saidas.append({"id": chave, "pos": Vector2(e["x"], e["y"] + (22.0 if fogo else 24.0)), "label": e["label"]})
+		var m := Jogo.sprite("marker", Vector2(e["x"], e["y"] + (-10.0 if fogo else 8.0)))
+		if m:
+			m.z_index = 50
+			add_child(m)
+			_marcadores.append(m)
 
 
 func _colisoes() -> void:
@@ -131,35 +163,112 @@ func _luzes() -> void:
 	_k.add_child(Jogo.nova_luz(Vector2(0, -24), 105.0, Color(0.82, 0.8, 1.0), 0.5))
 
 
+# ---------- HUD ----------
+func _atualizar_hud() -> void:
+	_hud.set_contador("PRESENTES", "%d / %d" % [_pegos, _cota])
+	var falta := _cota - _pegos
+	if falta > 0:
+		_hud.set_objetivo("Pegue mais %d presente%s" % [falta, "s" if falta > 1 else ""])
+	else:
+		_hud.set_objetivo("Fuja por uma saída!")
+
+
+func _atualizar_estado() -> void:
+	if _k.escondido:
+		_hud.set_estado("OCULTO", Color(0.4, 0.85, 1.0))
+	else:
+		_hud.set_estado("FURTIVO", Color(0.6, 1.0, 0.6))
+
+
+# ---------- loop ----------
 func _process(delta: float) -> void:
-	if _k == null:
+	if _k == null or _terminou:
 		return
 	_tempo += delta
 	for a in _animados:
 		var i := int(_tempo / a["periodo"]) % 2
 		a["s"].texture = Jogo.textura(a["prefixo"] + str(i))
+	var pronto := _pegos >= _cota
+	for m in _marcadores:
+		m.modulate.a = (0.7 + 0.3 * sin(_tempo * 8.0)) if pronto else 0.2
+	_atualizar_estado()
 
-	if _k.travado:
+	if _k.travado and not _k.escondido:
 		_hud.prompt("")
 		return
+
+	# escondido: só dá para sair
+	if _k.escondido:
+		_hud.prompt("[E] Sair do esconderijo")
+		if Input.is_action_just_pressed("interagir"):
+			_k.global_position += Vector2(0, 16)
+			_k.esconder(false)
+		return
+
+	# escolhe a ação mais próxima: presente, esconderijo ou saída
+	var pos := _k.global_position
 	var melhor := {}
 	var dmin := 1e9
+	for p in _presentes:
+		if p["pego"]:
+			continue
+		var d := (pos + Vector2(0, -8)).distance_to(p["pos"])
+		if d < 34.0 and d < dmin:
+			dmin = d
+			melhor = {"tipo": "presente", "dado": p, "label": "Pegar presente"}
+	for h in _esconderijos:
+		var d := pos.distance_to(h["pos"]) + 8.0  # presente/saída têm prioridade em empate
+		if d < 38.0 + 8.0 and d < dmin:
+			dmin = d
+			melhor = {"tipo": "esconder", "dado": h, "label": "Esconder-se em " + h["nome"]}
 	for sd in _saidas:
-		var d := _k.global_position.distance_to(sd["pos"])
+		var d := pos.distance_to(sd["pos"])
 		if d < 52.0 and d < dmin:
 			dmin = d
-			melhor = sd
+			var falta := _cota - _pegos
+			melhor = {"tipo": "saida", "dado": sd,
+				"label": sd["label"] if falta <= 0 else "Saída (faltam %d presentes)" % falta}
+
 	_hud.prompt("" if melhor.is_empty() else "[E] " + melhor["label"])
-	if not melhor.is_empty() and Input.is_action_just_pressed("interagir"):
-		_sair(melhor)
+	if melhor.is_empty() or not Input.is_action_just_pressed("interagir"):
+		return
+	match melhor["tipo"]:
+		"presente":
+			_pegar(melhor["dado"])
+		"esconder":
+			_k.esconder(true, melhor["dado"]["pos"])
+		"saida":
+			_tentar_sair(melhor["dado"])
 
 
-func _sair(saida: Dictionary) -> void:
+func _pegar(p: Dictionary) -> void:
+	p["pego"] = true
+	_pegos += 1
+	var s: Sprite2D = p["s"]
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(s, "position:y", s.position.y - 26.0, 0.3)
+	tw.tween_property(s, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(s.queue_free)
+	_atualizar_hud()
+	if _pegos == _cota:
+		_hud.msg("Saco cheio! Fuja por uma saída (porta, janela ou chaminé) - ou pegue mais presentes.", 4.5)
+
+
+func _tentar_sair(saida: Dictionary) -> void:
+	var falta := _cota - _pegos
+	if falta > 0:
+		_hud.msg("Ainda faltam %d presentes para a cota desta casa!" % falta, 3.0)
+		return
+	_terminou = true
+	_k.travado = true
+	_hud.prompt("")
+	Jogo.concluidas[Jogo.casa_id] = true
+	Jogo.presentes[Jogo.casa_id] = _pegos
 	# volta para a vila, na porta/janela/chaminé por onde saiu
 	var vila := Jogo.carregar_json("dados/vila.json")
 	for e in vila["entries"][Jogo.casa_id]:
 		if e["id"] == saida["id"]:
 			Jogo.spawn = Vector2(e["ret"][0], e["ret"][1])
 			Jogo.tem_spawn = true
-	_k.travado = true
-	_hud.ir_para("res://Scenes/vila.tscn")
+	var corpo := "Presentes roubados nesta casa: %d\nTotal roubado: %d" % [_pegos, Jogo.total_presentes()]
+	_hud.painel("%s saqueada!" % _dados["name"], corpo, func(): _hud.ir_para("res://Scenes/vila.tscn"))

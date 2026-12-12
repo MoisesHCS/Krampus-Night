@@ -1,16 +1,49 @@
 class_name Hud
 extends CanvasLayer
-## Textos na tela: dica "[E] ...", mensagens e o fade preto entre cenas.
+## Textos na tela: contador, objetivo, estado, dica "[E] ...", mensagens, painéis e fade.
 
 var _prompt: Label
 var _msg: Label
 var _fade: ColorRect
 var _msg_id := 0
 
+var _cont_titulo: Label
+var _cont_valor: Label
+var _objetivo: Label
+var _estado: Label
+
+var _painel: Panel
+var _painel_titulo: Label
+var _painel_corpo: Label
+var _painel_cb := Callable()
+var _painel_ativo := false
+
 
 func _ready() -> void:
 	layer = 10
 
+	# --- contador (canto superior esquerdo) ---
+	_cont_titulo = _novo_label(12, HORIZONTAL_ALIGNMENT_LEFT)
+	_cont_titulo.position = Vector2(14, 8)
+	_cont_titulo.size = Vector2(300, 18)
+	_cont_titulo.add_theme_color_override("font_color", Color(0.85, 0.8, 0.6))
+	add_child(_cont_titulo)
+	_cont_valor = _novo_label(24, HORIZONTAL_ALIGNMENT_LEFT)
+	_cont_valor.position = Vector2(14, 24)
+	_cont_valor.size = Vector2(300, 32)
+	add_child(_cont_valor)
+
+	# --- objetivo (topo, centro) e estado (topo, direita) ---
+	_objetivo = _novo_label(14, HORIZONTAL_ALIGNMENT_CENTER)
+	_objetivo.position = Vector2(260, 10)
+	_objetivo.size = Vector2(440, 22)
+	add_child(_objetivo)
+	_estado = _novo_label(16, HORIZONTAL_ALIGNMENT_RIGHT)
+	_estado.position = Vector2(700, 10)
+	_estado.size = Vector2(246, 24)
+	add_child(_estado)
+
+	# --- dica e mensagens ---
 	_prompt = _novo_label(16)
 	_prompt.position = Vector2(0, 476)
 	_prompt.size = Vector2(960, 28)
@@ -21,15 +54,34 @@ func _ready() -> void:
 	_msg.size = Vector2(860, 76)
 	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_msg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var fundo := StyleBoxFlat.new()
-	fundo.bg_color = Color(0.04, 0.06, 0.15, 0.93)
-	fundo.border_color = Color(0.85, 0.7, 0.35)
-	fundo.set_border_width_all(2)
-	fundo.set_content_margin_all(10)
-	_msg.add_theme_stylebox_override("normal", fundo)
+	_msg.add_theme_stylebox_override("normal", _caixa())
 	_msg.visible = false
 	add_child(_msg)
 
+	# --- painel central (casa concluída etc.) ---
+	_painel = Panel.new()
+	_painel.position = Vector2(230, 140)
+	_painel.size = Vector2(500, 240)
+	_painel.add_theme_stylebox_override("panel", _caixa())
+	_painel.visible = false
+	add_child(_painel)
+	_painel_titulo = _novo_label(24)
+	_painel_titulo.position = Vector2(0, 26)
+	_painel_titulo.size = Vector2(500, 34)
+	_painel.add_child(_painel_titulo)
+	_painel_corpo = _novo_label(16)
+	_painel_corpo.position = Vector2(24, 80)
+	_painel_corpo.size = Vector2(452, 100)
+	_painel_corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_painel.add_child(_painel_corpo)
+	var dica := _novo_label(14)
+	dica.text = "[E] Continuar"
+	dica.position = Vector2(0, 196)
+	dica.size = Vector2(500, 24)
+	dica.add_theme_color_override("font_color", Color(0.85, 0.8, 0.6))
+	_painel.add_child(dica)
+
+	# --- fade ---
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK
 	_fade.size = Vector2(960, 540)
@@ -42,14 +94,45 @@ func _ready() -> void:
 		create_tween().tween_property(_fade, "modulate:a", 0.0, 0.35)
 
 
-func _novo_label(tamanho: int) -> Label:
+func _caixa() -> StyleBoxFlat:
+	var f := StyleBoxFlat.new()
+	f.bg_color = Color(0.04, 0.06, 0.15, 0.93)
+	f.border_color = Color(0.85, 0.7, 0.35)
+	f.set_border_width_all(2)
+	f.set_content_margin_all(10)
+	return f
+
+
+func _novo_label(tamanho: int, alinh := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := Label.new()
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = alinh
 	l.add_theme_font_size_override("font_size", tamanho)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+
+func _process(_delta: float) -> void:
+	if _painel_ativo and Input.is_action_just_pressed("interagir"):
+		_painel_ativo = false
+		_painel.visible = false
+		_painel_cb.call()
+
+
+# ---------- API ----------
+func set_contador(titulo: String, valor: String) -> void:
+	_cont_titulo.text = titulo
+	_cont_valor.text = valor
+
+
+func set_objetivo(texto: String) -> void:
+	_objetivo.text = texto
+
+
+func set_estado(texto: String, cor := Color.WHITE) -> void:
+	_estado.text = texto
+	_estado.add_theme_color_override("font_color", cor)
 
 
 func prompt(texto: String) -> void:
@@ -65,6 +148,16 @@ func msg(texto: String, segundos := 4.0) -> void:
 	await get_tree().create_timer(segundos).timeout
 	if meu_id == _msg_id:
 		_msg.visible = false
+
+
+func painel(titulo: String, corpo: String, ao_continuar: Callable) -> void:
+	_painel_titulo.text = titulo
+	_painel_corpo.text = corpo
+	_painel_cb = ao_continuar
+	_painel.visible = true
+	_msg.visible = false
+	await get_tree().create_timer(0.5).timeout  # evita fechar com o mesmo toque do E
+	_painel_ativo = true
 
 
 func ir_para(caminho: String) -> void:

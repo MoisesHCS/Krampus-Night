@@ -32,6 +32,7 @@ func _ready() -> void:
 
 	_hud = Hud.new()
 	add_child(_hud)
+	_atualizar_hud()
 	_mensagem_inicial()
 
 
@@ -183,6 +184,19 @@ func _agir(it: Dictionary) -> void:
 		Jogo.casa_entrada = e["id"]
 		_k.travado = true
 		_hud.ir_para("res://Scenes/casa.tscn")
+
+
+func _atualizar_hud() -> void:
+	_hud.set_contador("TOTAL ROUBADO", str(Jogo.total_presentes()))
+	_hud.set_estado("")
+	var h1: bool = Jogo.concluidas.get("h1", false)
+	var h2: bool = Jogo.concluidas.get("h2", false)
+	if h1 and h2:
+		_hud.set_objetivo("Siga a estrada até o castelo (leste)")
+	elif h1 or h2:
+		_hud.set_objetivo("Invada a %s" % ("Casa Sul" if h1 else "Casa Norte"))
+	else:
+		_hud.set_objetivo("Invada a Casa Norte ou a Casa Sul")
 
 
 func _mensagem_inicial() -> void:
