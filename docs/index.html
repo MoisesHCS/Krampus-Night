@@ -119,20 +119,14 @@
 
 <footer>
   <div class="wrap">
-    <a id="repo" href="#">Código no GitHub</a> &nbsp;·&nbsp; <a id="rel" href="#">Todas as versões</a>
+    <a href="https://github.com/MoisesHCS/Krampus-Night">github.com/MoisesHCS/Krampus-Night</a>
   </div>
 </footer>
 
 <script>
-  // Se o site estiver em usuario.github.io/Krampus-Night, o usuário é detectado sozinho.
-  // Se usar outro endereço, troque 'SEU-USUARIO' pelo seu nome no GitHub.
-  var REPO = 'Krampus-Night';
-  var OWNER = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'SEU-USUARIO';
-  var repo = 'https://github.com/' + OWNER + '/' + REPO;
+  var repo = 'https://github.com/MoisesHCS/Krampus-Night';
   document.getElementById('dl-win').href = repo + '/releases/latest/download/KrampusNight_windows.zip';
   document.getElementById('dl-linux').href = repo + '/releases/latest/download/KrampusNight_linux.zip';
-  document.getElementById('repo').href = repo;
-  document.getElementById('rel').href = repo + '/releases';
 </script>
 </body>
 </html>
