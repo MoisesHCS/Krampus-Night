@@ -17,6 +17,10 @@ var _painel_titulo: Label
 var _painel_corpo: Label
 var _painel_cb := Callable()
 var _painel_ativo := false
+var _painel_dica: Label
+var _painel_ops: Label
+var _ops: Array = []   # opções do painel: [{"texto": String, "cb": Callable}]
+var _sel := 0
 
 
 func _ready() -> void:
@@ -74,12 +78,17 @@ func _ready() -> void:
 	_painel_corpo.size = Vector2(452, 100)
 	_painel_corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel.add_child(_painel_corpo)
-	var dica := _novo_label(14)
-	dica.text = "[E] Continuar"
-	dica.position = Vector2(0, 196)
-	dica.size = Vector2(500, 24)
-	dica.add_theme_color_override("font_color", Color(0.85, 0.8, 0.6))
-	_painel.add_child(dica)
+	_painel_dica = _novo_label(14)
+	_painel_dica.text = "[E] Continuar"
+	_painel_dica.position = Vector2(0, 196)
+	_painel_dica.size = Vector2(500, 24)
+	_painel_dica.add_theme_color_override("font_color", Color(0.85, 0.8, 0.6))
+	_painel.add_child(_painel_dica)
+	_painel_ops = _novo_label(18)
+	_painel_ops.position = Vector2(0, 150)
+	_painel_ops.size = Vector2(500, 70)
+	_painel_ops.visible = false
+	_painel.add_child(_painel_ops)
 
 	# --- fade ---
 	_fade = ColorRect.new()
@@ -114,7 +123,22 @@ func _novo_label(tamanho: int, alinh := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 
 
 func _process(_delta: float) -> void:
-	if _painel_ativo and Input.is_action_just_pressed("interagir"):
+	if not _painel_ativo:
+		return
+	if not _ops.is_empty():
+		if Input.is_action_just_pressed("move_up"):
+			_sel = (_sel + _ops.size() - 1) % _ops.size()
+			_desenhar_ops()
+		elif Input.is_action_just_pressed("move_down"):
+			_sel = (_sel + 1) % _ops.size()
+			_desenhar_ops()
+		elif Input.is_action_just_pressed("interagir"):
+			_painel_ativo = false
+			_painel.visible = false
+			var cb: Callable = _ops[_sel]["cb"]
+			_ops = []
+			cb.call()
+	elif Input.is_action_just_pressed("interagir"):
 		_painel_ativo = false
 		_painel.visible = false
 		_painel_cb.call()
@@ -150,7 +174,32 @@ func msg(texto: String, segundos := 4.0) -> void:
 		_msg.visible = false
 
 
+func _desenhar_ops() -> void:
+	var linhas: Array[String] = []
+	for i in _ops.size():
+		linhas.append(("> " if i == _sel else "   ") + str(_ops[i]["texto"]))
+	_painel_ops.text = "\n".join(linhas)
+
+
+## Painel com opções (setas/W S para escolher, E para confirmar).
+func painel_opcoes(titulo: String, corpo: String, ops: Array) -> void:
+	_painel_titulo.text = titulo
+	_painel_corpo.text = corpo
+	_ops = ops
+	_sel = 0
+	_painel_dica.visible = false
+	_painel_ops.visible = true
+	_desenhar_ops()
+	_painel.visible = true
+	_msg.visible = false
+	await get_tree().create_timer(0.5).timeout
+	_painel_ativo = true
+
+
 func painel(titulo: String, corpo: String, ao_continuar: Callable) -> void:
+	_ops = []
+	_painel_dica.visible = true
+	_painel_ops.visible = false
 	_painel_titulo.text = titulo
 	_painel_corpo.text = corpo
 	_painel_cb = ao_continuar

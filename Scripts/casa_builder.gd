@@ -11,6 +11,8 @@ const NOMES_ESCONDERIJO := {
 
 var _dados: Dictionary
 var _k: CharacterBody2D
+var jogador: CharacterBody2D   # os moradores e o cão leem daqui
+var congelado := false         # true = fim de jogo (descoberto / saiu da casa)
 var _hud: Hud
 var _saidas: Array = []
 var _animados: Array = []
@@ -20,7 +22,17 @@ var _marcadores: Array = []
 var _tempo := 0.0
 var _pegos := 0
 var _cota := 0
-var _terminou := false
+
+# furtividade
+var _astar := AStarGrid2D.new()
+var _bloqueios: Array[Rect2] = []   # móveis (um pouco maiores) que os moradores evitam
+var _visao: Array[Rect2] = []       # móveis altos que bloqueiam a visão
+var _moradores: Array = []
+var _cao: Cao
+var _camada: CanvasLayer            # cones de visão e anéis de som (acima da escuridão)
+var _ruido: EfeitoRuido
+var _zonas: Array = []              # zonas de tábua que range / vidros
+var _ultimo_ruido := -9.0
 
 
 func _ready() -> void:
@@ -44,6 +56,14 @@ func _ready() -> void:
 	_colisoes()
 	_jogador()
 	_luzes()
+	_navegacao()
+	_zonas_de_ruido()
+	_camada = CanvasLayer.new()
+	_camada.layer = 5
+	add_child(_camada)
+	_ruido = EfeitoRuido.new()
+	_camada.add_child(_ruido)
+	_criar_moradores()
 
 	_hud = Hud.new()
 	add_child(_hud)
@@ -135,6 +155,7 @@ func _jogador() -> void:
 	var e: Dictionary = _dados["entries"][Jogo.casa_entrada]
 	_k.position = Vector2(e["spawn"][0], e["spawn"][1])
 	add_child(_k)
+	jogador = _k
 	var cam := _k.get_node_or_null("Camera2D") as Camera2D
 	if cam:
 		cam.zoom = Vector2.ONE
@@ -163,6 +184,222 @@ func _luzes() -> void:
 	_k.add_child(Jogo.nova_luz(Vector2(0, -24), 105.0, Color(0.82, 0.8, 1.0), 0.5))
 
 
+# ---------- navegação e visão ----------
+func _navegacao() -> void:
+	for f in _dados["furniture"]:
+		var bw: float = f["body"][0]
+		var bh: float = f["body"][1]
+		_bloqueios.append(Rect2(f["x"] - bw / 2.0 - 6.0, f["y"] - bh - 6.0, bw + 12.0, bh + 12.0))
+		if f.get("sight", false):
+			_visao.append(Rect2(f["x"] - bw / 2.0, f["y"] - bh, bw, bh))
+	_astar.region = Rect2i(0, 0, 30, 16)
+	_astar.cell_size = Vector2(32, 32)
+	_astar.offset = Vector2(16, 14 + 16)  # posições = centro de cada célula
+	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_astar.update()
+	for r in 16:
+		for c in 30:
+			if _celula_bloqueada(c, r):
+				_astar.set_point_solid(Vector2i(c, r), true)
+
+
+func _celula_bloqueada(c: int, r: int) -> bool:
+	if _dados["grid"][r][c] == "#":
+		return true
+	var cel := Rect2(c * 32 + 3, 14 + r * 32 + 3, 26, 26)
+	for b in _bloqueios:
+		if cel.intersects(b):
+			return true
+	return false
+
+
+func _celula_livre(p: Vector2) -> Vector2i:
+	var c := Vector2i(clampi(int(floor(p.x / 32.0)), 0, 29), clampi(int(floor((p.y - 14.0) / 32.0)), 0, 15))
+	if not _astar.is_point_solid(c):
+		return c
+	var melhor := c
+	var dmin := 1e9
+	for r in 16:
+		for cc in 30:
+			if not _astar.is_point_solid(Vector2i(cc, r)):
+				var d := float((cc - c.x) * (cc - c.x) + (r - c.y) * (r - c.y))
+				if d < dmin:
+					dmin = d
+					melhor = Vector2i(cc, r)
+	return melhor
+
+
+func centro_livre(p: Vector2) -> Vector2:
+	var c := _celula_livre(p)
+	return Vector2(c.x * 32 + 16, 14 + c.y * 32 + 16)
+
+
+func achar_caminho(de: Vector2, para: Vector2) -> PackedVector2Array:
+	var pts := _astar.get_point_path(_celula_livre(de), _celula_livre(para))
+	if pts.size() > 0:
+		pts.remove_at(0)
+	return pts
+
+
+func bloqueia_visao(p: Vector2) -> bool:
+	var c := int(floor(p.x / 32.0))
+	var r := int(floor((p.y - 14.0) / 32.0))
+	if r < 0 or r >= 16 or c < 0 or c >= 30:
+		return true
+	if _dados["grid"][r][c] == "#":
+		return true
+	for b in _visao:
+		if b.has_point(p):
+			return true
+	return false
+
+
+func comprimento_raio(origem: Vector2, ang: float, alcance: float) -> float:
+	var dir := Vector2.from_angle(ang)
+	var d := 0.0
+	while d < alcance:
+		if bloqueia_visao(origem + dir * d):
+			return d
+		d += 6.0
+	return alcance
+
+
+func linha_livre(a: Vector2, b: Vector2) -> bool:
+	var dist := a.distance_to(b)
+	if dist < 1.0:
+		return true
+	var dir := (b - a) / dist
+	var d := 8.0
+	while d < dist:
+		if bloqueia_visao(a + dir * d):
+			return false
+		d += 8.0
+	return true
+
+
+# ---------- moradores, cão e barulho ----------
+func _criar_moradores() -> void:
+	for r in _dados["residents"]:
+		var m := Morador.new()
+		add_child(m)
+		m.iniciar(self, r, _camada)
+		_moradores.append(m)
+	_cao = Cao.new()
+	add_child(_cao)
+	_cao.iniciar(self, Vector2(_dados["dog"]["x"], _dados["dog"]["y"]))
+
+
+func _zonas_de_ruido() -> void:
+	for n in _dados["noise"]:
+		var z := {"rect": Rect2(n["x"], n["y"], n["w"], n["h"]), "tipo": n["kind"], "usado": false, "vaso": null}
+		if n["kind"] == "creak":
+			var s := Jogo.sprite("creak", Vector2(n["x"] + n["w"] / 2.0, n["y"] + n["h"] / 2.0), 0.5, 0.5)
+			if s:
+				s.scale = Vector2(n["w"] / float(s.texture.get_width()), n["h"] / float(s.texture.get_height()))
+				s.modulate.a = 0.5
+				s.z_index = -85
+				add_child(s)
+		elif n.has("dec"):
+			var v := Jogo.sprite("vase", Vector2(n["dec"][0], n["dec"][1]))
+			if v:
+				v.modulate = Color(0.91, 0.94, 1.0)
+				add_child(v)
+				z["vaso"] = v
+		_zonas.append(z)
+
+
+func _checar_ruido() -> void:
+	if not _k.barulhento or _k.escondido:
+		return
+	var pos := _k.global_position
+	for z in _zonas:
+		if z["usado"] or not z["rect"].has_point(pos):
+			continue
+		if z["tipo"] == "creak":
+			if _tempo - _ultimo_ruido > 0.8:
+				_ultimo_ruido = _tempo
+				ouvir_ruido(pos, 220.0)
+		else:
+			z["usado"] = true
+			_ultimo_ruido = _tempo
+			ouvir_ruido(pos, 330.0)
+			if z["vaso"]:
+				_estilhacos(z["vaso"].position + Vector2(0, -10))
+				z["vaso"].queue_free()
+
+
+func _estilhacos(pos: Vector2) -> void:
+	var p := CPUParticles2D.new()
+	p.position = pos
+	p.texture = Jogo.textura("spark")
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 14
+	p.lifetime = 0.5
+	p.spread = 180.0
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 120.0
+	p.gravity = Vector2.ZERO
+	p.z_index = 80
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+
+
+## Chamado quando algo faz barulho: o morador mais próximo vai investigar e o cão pode acordar.
+func ouvir_ruido(pos: Vector2, raio: float) -> void:
+	_ruido.adicionar(pos, raio)
+	var melhor: Morador = null
+	var dmin := 1e9
+	for m in _moradores:
+		if m.estado == "capturou":
+			continue
+		var d: float = m.position.distance_to(pos)
+		if d < raio * 1.9 and d < dmin:
+			dmin = d
+			melhor = m
+	if melhor:
+		melhor.investigar(pos)
+	if _cao and _cao.estado == "dormindo" and _cao.position.distance_to(pos) < raio * 0.85 + 60.0:
+		_cao.acordar()
+
+
+## Chamado quando um morador ou o cão encontra o Krampus.
+func pego_por(quem: Node) -> void:
+	if congelado:
+		return
+	congelado = true
+	_k.travado = true
+	_hud.prompt("")
+	if quem is Morador:
+		quem.capturar()
+	_hud.set_estado("DESCOBERTO!", Color(1.0, 0.3, 0.3))
+	_tremer()
+	await get_tree().create_timer(0.85).timeout
+	_hud.painel_opcoes("Descoberto!", "%s te viu!\nOs presentes que você pegou ficaram para trás." % str(quem.nome), [
+		{"texto": "Tentar de novo", "cb": func(): _hud.ir_para("res://Scenes/casa.tscn")},
+		{"texto": "Voltar para a vila", "cb": func(): _spawn_vila(Jogo.casa_entrada); _hud.ir_para("res://Scenes/vila.tscn")},
+	])
+
+
+func _tremer() -> void:
+	var cam := _k.get_node_or_null("Camera2D") as Camera2D
+	if cam == null:
+		return
+	var tw := create_tween()
+	for i in 6:
+		tw.tween_property(cam, "offset", Vector2(randf_range(-5, 5), randf_range(-5, 5)), 0.04)
+	tw.tween_property(cam, "offset", Vector2.ZERO, 0.04)
+
+
+func _spawn_vila(id_entrada: String) -> void:
+	var vila := Jogo.carregar_json("dados/vila.json")
+	for e in vila["entries"][Jogo.casa_id]:
+		if e["id"] == id_entrada:
+			Jogo.spawn = Vector2(e["ret"][0], e["ret"][1])
+			Jogo.tem_spawn = true
+
+
 # ---------- HUD ----------
 func _atualizar_hud() -> void:
 	_hud.set_contador("PRESENTES", "%d / %d" % [_pegos, _cota])
@@ -174,17 +411,30 @@ func _atualizar_hud() -> void:
 
 
 func _atualizar_estado() -> void:
+	var alerta := _cao.estado == "guarda"
+	for m in _moradores:
+		if m.em_alerta():
+			alerta = true
 	if _k.escondido:
 		_hud.set_estado("OCULTO", Color(0.4, 0.85, 1.0))
+	elif alerta:
+		_hud.set_estado("ALERTA", Color(1.0, 0.6, 0.25))
+	elif _tempo - _ultimo_ruido < 1.1:
+		_hud.set_estado("BARULHO", Color(1.0, 0.9, 0.35))
 	else:
 		_hud.set_estado("FURTIVO", Color(0.6, 1.0, 0.6))
 
 
 # ---------- loop ----------
 func _process(delta: float) -> void:
-	if _k == null or _terminou:
+	if _k == null or congelado:
 		return
 	_tempo += delta
+	_checar_ruido()
+	for m in _moradores:
+		if m.ve_jogador(_k):
+			pego_por(m)
+			return
 	for a in _animados:
 		var i := int(_tempo / a["periodo"]) % 2
 		a["s"].texture = Jogo.textura(a["prefixo"] + str(i))
@@ -259,16 +509,11 @@ func _tentar_sair(saida: Dictionary) -> void:
 	if falta > 0:
 		_hud.msg("Ainda faltam %d presentes para a cota desta casa!" % falta, 3.0)
 		return
-	_terminou = true
+	congelado = true
 	_k.travado = true
 	_hud.prompt("")
 	Jogo.concluidas[Jogo.casa_id] = true
 	Jogo.presentes[Jogo.casa_id] = _pegos
-	# volta para a vila, na porta/janela/chaminé por onde saiu
-	var vila := Jogo.carregar_json("dados/vila.json")
-	for e in vila["entries"][Jogo.casa_id]:
-		if e["id"] == saida["id"]:
-			Jogo.spawn = Vector2(e["ret"][0], e["ret"][1])
-			Jogo.tem_spawn = true
+	_spawn_vila(saida["id"])
 	var corpo := "Presentes roubados nesta casa: %d\nTotal roubado: %d" % [_pegos, Jogo.total_presentes()]
 	_hud.painel("%s saqueada!" % _dados["name"], corpo, func(): _hud.ir_para("res://Scenes/vila.tscn"))
