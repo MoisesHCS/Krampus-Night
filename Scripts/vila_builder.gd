@@ -32,6 +32,7 @@ func _ready() -> void:
 
 	_hud = Hud.new()
 	add_child(_hud)
+	Som.musica(self, "vila")
 	_atualizar_hud()
 	_mensagem_inicial()
 
@@ -171,17 +172,22 @@ func _process(_delta: float) -> void:
 
 func _agir(it: Dictionary) -> void:
 	if not it.has("casa"):
+		if it.get("rotulo", "") == "Examinar o portão":
+			Som.sfx(self, "locked")
 		_hud.msg(it["msg"], 7.0)
 		return
 	var casa: String = it["casa"]
 	var e: Dictionary = it["entrada"]
 	if e.get("locked", false):
+		Som.sfx(self, "locked")
 		_hud.msg("A porta da frente está trancada. Tente a janela lateral, a porta dos fundos ou a chaminé.", 3.5)
 	elif Jogo.concluidas.get(casa, false):
+		Som.sfx(self, "locked")
 		_hud.msg("Esta casa já foi saqueada. Siga para a outra!", 3.0)
 	else:
 		Jogo.casa_id = casa
 		Jogo.casa_entrada = e["id"]
+		Som.sfx(self, e.get("sfx", "door"))
 		_k.travado = true
 		_hud.ir_para("res://Scenes/casa.tscn")
 
@@ -201,7 +207,22 @@ func _atualizar_hud() -> void:
 
 func _mensagem_inicial() -> void:
 	if Jogo.concluidas.has("h1") and Jogo.concluidas.has("h2"):
-		_hud.msg("As duas casas foram saqueadas! Total roubado: %d presentes. Siga a estrada até o castelo (leste)." % Jogo.total_presentes(), 8.0)
+		if Jogo.final_visto:
+			_hud.msg("As duas casas foram saqueadas! Siga a estrada até o castelo (leste).", 6.0)
+		else:
+			Jogo.final_visto = true
+			_tela_final()
 	elif not Jogo.intro_vista:
 		Jogo.intro_vista = true
 		_hud.msg("Noite de Natal... Invada as casas da vila, roube os presentes e siga a estrada até o castelo. Aproxime-se das entradas e aperte E.", 7.0)
+
+
+func _tela_final() -> void:
+	_k.travado = true
+	await get_tree().create_timer(0.9).timeout
+	Som.sfx(self, "win")
+	var corpo := "As duas casas foram saqueadas!\nPresentes roubados: %d\nO castelo ainda guarda seus segredos..." % Jogo.total_presentes()
+	_hud.painel_opcoes("PROTÓTIPO CONCLUÍDO!", corpo, [
+		{"texto": "Continuar explorando a vila", "cb": func(): _k.travado = false},
+		{"texto": "Menu principal", "cb": func(): _hud.ir_para("res://Scenes/menu.tscn")},
+	])

@@ -67,6 +67,12 @@ func _ready() -> void:
 
 	_hud = Hud.new()
 	add_child(_hud)
+	_hud.pausa_extra = [{"texto": "Abandonar a casa (voltar à vila)", "cb": func():
+		_hud.sair_da_pausa()
+		_spawn_vila(Jogo.casa_entrada)
+		_hud.ir_para("res://Scenes/vila.tscn")}]
+	Som.musica(self, "casa")
+	Som.sfx(self, "door", -4.0)
 	_atualizar_hud()
 	_hud.msg("%s - pegue presentes (E) e esconda-se nos móveis. Segure SHIFT para andar devagar." % _dados["name"], 5.0)
 
@@ -318,10 +324,12 @@ func _checar_ruido() -> void:
 		if z["tipo"] == "creak":
 			if _tempo - _ultimo_ruido > 0.8:
 				_ultimo_ruido = _tempo
+				Som.sfx(self, "creak")
 				ouvir_ruido(pos, 220.0)
 		else:
 			z["usado"] = true
 			_ultimo_ruido = _tempo
+			Som.sfx(self, "glass")
 			ouvir_ruido(pos, 330.0)
 			if z["vaso"]:
 				_estilhacos(z["vaso"].position + Vector2(0, -10))
@@ -359,6 +367,8 @@ func ouvir_ruido(pos: Vector2, raio: float) -> void:
 			dmin = d
 			melhor = m
 	if melhor:
+		if melhor.estado != "investigar":
+			Som.sfx(self, "alert", -6.0)
 		melhor.investigar(pos)
 	if _cao and _cao.estado == "dormindo" and _cao.position.distance_to(pos) < raio * 0.85 + 60.0:
 		_cao.acordar()
@@ -371,6 +381,7 @@ func pego_por(quem: Node) -> void:
 	congelado = true
 	_k.travado = true
 	_hud.prompt("")
+	Som.sfx(self, "caught")
 	if quem is Morador:
 		quem.capturar()
 	_hud.set_estado("DESCOBERTO!", Color(1.0, 0.3, 0.3))
@@ -453,6 +464,7 @@ func _process(delta: float) -> void:
 		if Input.is_action_just_pressed("interagir"):
 			_k.global_position += Vector2(0, 16)
 			_k.esconder(false)
+			Som.sfx(self, "hide", -4.0)
 		return
 
 	# escolhe a ação mais próxima: presente, esconderijo ou saída
@@ -487,6 +499,7 @@ func _process(delta: float) -> void:
 			_pegar(melhor["dado"])
 		"esconder":
 			_k.esconder(true, melhor["dado"]["pos"])
+			Som.sfx(self, "hide")
 		"saida":
 			_tentar_sair(melhor["dado"])
 
@@ -494,6 +507,7 @@ func _process(delta: float) -> void:
 func _pegar(p: Dictionary) -> void:
 	p["pego"] = true
 	_pegos += 1
+	Som.sfx(self, "pickup")
 	var s: Sprite2D = p["s"]
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(s, "position:y", s.position.y - 26.0, 0.3)
@@ -507,11 +521,14 @@ func _pegar(p: Dictionary) -> void:
 func _tentar_sair(saida: Dictionary) -> void:
 	var falta := _cota - _pegos
 	if falta > 0:
+		Som.sfx(self, "locked")
 		_hud.msg("Ainda faltam %d presentes para a cota desta casa!" % falta, 3.0)
 		return
 	congelado = true
 	_k.travado = true
 	_hud.prompt("")
+	Som.sfx(self, "climb" if saida["id"] == "chimney" else "door")
+	get_tree().create_timer(0.3).timeout.connect(func(): Som.sfx(self, "win"))
 	Jogo.concluidas[Jogo.casa_id] = true
 	Jogo.presentes[Jogo.casa_id] = _pegos
 	_spawn_vila(saida["id"])

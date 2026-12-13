@@ -15,9 +15,23 @@ static var concluidas := {}         # {"h1": true}
 static var presentes := {}          # {"h1": 5}
 static var fade_pendente := false
 static var intro_vista := false
+static var final_visto := false
 
 static var _cache := {}
 static var _tex_luz: GradientTexture2D
+
+
+## Zera tudo para começar uma partida nova.
+static func novo_jogo() -> void:
+	casa_id = "h1"
+	casa_entrada = "back"
+	spawn = Vector2.ZERO
+	tem_spawn = false
+	concluidas = {}
+	presentes = {}
+	fade_pendente = false
+	intro_vista = false
+	final_visto = false
 
 
 static func total_presentes() -> int:

@@ -74,6 +74,7 @@ func _process(dt: float) -> void:
 			if _t > _prox_latido and _latidos < 3:
 				_latidos += 1
 				_prox_latido = _t + 1.4
+				Som.sfx(self, "bark")
 				casa.ouvir_ruido(position, 300.0)
 			_vigiar(dt)
 			if not k.escondido and position.distance_to(k.global_position) < 44.0 \

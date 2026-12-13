@@ -9,10 +9,12 @@ var travado := false       # true = não anda (transições, esconderijo)
 var escondido := false
 var andando := false
 var barulhento := false    # andando sem Shift (faz barulho em tábuas/vidros)
+var _passo_t := 0.0
 
 
 func _ready() -> void:
 	Jogo.garantir_acoes()
+	animacao.self_modulate = Color(0.86, 0.87, 0.95)
 
 
 func _physics_process(_delta: float) -> void:
@@ -26,6 +28,12 @@ func _physics_process(_delta: float) -> void:
 
 	andando = direcao != Vector2.ZERO
 	barulhento = andando and not furtivo
+
+	# som dos passos
+	_passo_t -= _delta
+	if andando and not escondido and _passo_t <= 0.0:
+		Som.sfx(self, "step", -14.0 if furtivo else -5.0)
+		_passo_t = 0.55 if furtivo else 0.3
 	if not escondido:
 		atualizar_animacao(direcao, furtivo)
 

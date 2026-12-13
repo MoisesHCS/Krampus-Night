@@ -21,10 +21,16 @@ var _painel_dica: Label
 var _painel_ops: Label
 var _ops: Array = []   # opções do painel: [{"texto": String, "cb": Callable}]
 var _sel := 0
+var _painel_tok := 0          # evita que um painel antigo reative depois de fechado
+var _pausado := false
+var _trocando := false        # true durante a troca de cena (fade)
+var pausavel := true          # false = ESC não abre o menu de pausa
+var pausa_extra: Array = []   # opções extras do menu de pausa (ex.: "Abandonar casa")
 
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS  # o HUD continua funcionando com o jogo pausado
 
 	# --- contador (canto superior esquerdo) ---
 	_cont_titulo = _novo_label(12, HORIZONTAL_ALIGNMENT_LEFT)
@@ -64,8 +70,8 @@ func _ready() -> void:
 
 	# --- painel central (casa concluída etc.) ---
 	_painel = Panel.new()
-	_painel.position = Vector2(230, 140)
-	_painel.size = Vector2(500, 240)
+	_painel.position = Vector2(230, 125)
+	_painel.size = Vector2(500, 280)
 	_painel.add_theme_stylebox_override("panel", _caixa())
 	_painel.visible = false
 	add_child(_painel)
@@ -75,18 +81,18 @@ func _ready() -> void:
 	_painel.add_child(_painel_titulo)
 	_painel_corpo = _novo_label(16)
 	_painel_corpo.position = Vector2(24, 80)
-	_painel_corpo.size = Vector2(452, 100)
+	_painel_corpo.size = Vector2(452, 90)
 	_painel_corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_painel.add_child(_painel_corpo)
 	_painel_dica = _novo_label(14)
 	_painel_dica.text = "[E] Continuar"
-	_painel_dica.position = Vector2(0, 196)
+	_painel_dica.position = Vector2(0, 236)
 	_painel_dica.size = Vector2(500, 24)
 	_painel_dica.add_theme_color_override("font_color", Color(0.85, 0.8, 0.6))
 	_painel.add_child(_painel_dica)
 	_painel_ops = _novo_label(18)
-	_painel_ops.position = Vector2(0, 150)
-	_painel_ops.size = Vector2(500, 70)
+	_painel_ops.position = Vector2(0, 170)
+	_painel_ops.size = Vector2(500, 100)
 	_painel_ops.visible = false
 	_painel.add_child(_painel_ops)
 
@@ -128,14 +134,17 @@ func _process(_delta: float) -> void:
 	if not _ops.is_empty():
 		if Input.is_action_just_pressed("move_up"):
 			_sel = (_sel + _ops.size() - 1) % _ops.size()
+			Som.sfx(self, "click", -6.0)
 			_desenhar_ops()
 		elif Input.is_action_just_pressed("move_down"):
 			_sel = (_sel + 1) % _ops.size()
+			Som.sfx(self, "click", -6.0)
 			_desenhar_ops()
 		elif Input.is_action_just_pressed("interagir"):
 			_painel_ativo = false
 			_painel.visible = false
 			var cb: Callable = _ops[_sel]["cb"]
+			Som.sfx(self, "click")
 			_ops = []
 			cb.call()
 	elif Input.is_action_just_pressed("interagir"):
@@ -182,21 +191,30 @@ func _desenhar_ops() -> void:
 
 
 ## Painel com opções (setas/W S para escolher, E para confirmar).
-func painel_opcoes(titulo: String, corpo: String, ops: Array) -> void:
+func painel_opcoes(titulo: String, corpo: String, ops: Array, sel0 := 0, atraso := 0.5) -> void:
+	_painel_tok += 1
+	var meu := _painel_tok
+	_painel_ativo = false
 	_painel_titulo.text = titulo
 	_painel_corpo.text = corpo
 	_ops = ops
-	_sel = 0
+	_sel = sel0
 	_painel_dica.visible = false
 	_painel_ops.visible = true
+	_painel_ops.position.y = 170.0 if corpo != "" else 90.0
 	_desenhar_ops()
 	_painel.visible = true
 	_msg.visible = false
-	await get_tree().create_timer(0.5).timeout
-	_painel_ativo = true
+	if atraso > 0.0:
+		await get_tree().create_timer(atraso).timeout
+	if meu == _painel_tok:
+		_painel_ativo = true
 
 
 func painel(titulo: String, corpo: String, ao_continuar: Callable) -> void:
+	_painel_tok += 1
+	var meu := _painel_tok
+	_painel_ativo = false
 	_ops = []
 	_painel_dica.visible = true
 	_painel_ops.visible = false
@@ -206,12 +224,66 @@ func painel(titulo: String, corpo: String, ao_continuar: Callable) -> void:
 	_painel.visible = true
 	_msg.visible = false
 	await get_tree().create_timer(0.5).timeout  # evita fechar com o mesmo toque do E
-	_painel_ativo = true
+	if meu == _painel_tok:
+		_painel_ativo = true
 
 
 func ir_para(caminho: String) -> void:
+	_trocando = true
 	var tw := create_tween()
 	tw.tween_property(_fade, "modulate:a", 1.0, 0.3)
 	await tw.finished
 	Jogo.fade_pendente = true
 	get_tree().change_scene_to_file(caminho)
+
+
+# ---------- pausa (ESC) e som (M) ----------
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_M:
+		Som.alternar(self)
+		msg("Som: " + ("LIGADO" if Som.ligado else "DESLIGADO"), 1.2)
+		return
+	if not ev.is_action_pressed("ui_cancel"):
+		return
+	if _pausado:
+		_continuar()
+		get_viewport().set_input_as_handled()
+	elif pausavel and not _painel.visible and not _trocando:
+		_pausar()
+		get_viewport().set_input_as_handled()
+
+
+func _pausar(sel0 := 0, atraso := 0.5) -> void:
+	_pausado = true
+	get_tree().paused = true
+	Som.abafar(true)
+	var ops: Array = [
+		{"texto": "Continuar", "cb": _continuar},
+		{"texto": "Som: " + ("LIGADO" if Som.ligado else "DESLIGADO"), "cb": func():
+			Som.alternar(self)
+			_pausar(1, 0.0)},
+	]
+	ops.append_array(pausa_extra)
+	ops.append({"texto": "Menu principal", "cb": func():
+		_pausado = false
+		get_tree().paused = false
+		Som.abafar(false)
+		ir_para("res://Scenes/menu.tscn")})
+	painel_opcoes("PAUSA", "", ops, sel0, atraso)
+
+
+func _continuar() -> void:
+	_pausado = false
+	_painel_tok += 1
+	_painel_ativo = false
+	_painel.visible = false
+	_ops = []
+	get_tree().paused = false
+	Som.abafar(false)
+
+
+## Para usar nas opções extras da pausa: despausa antes de sair da cena.
+func sair_da_pausa() -> void:
+	_pausado = false
+	get_tree().paused = false
+	Som.abafar(false)
