@@ -1,0 +1,96 @@
+{
+  "id": "h3",
+  "name": "Casa do Relógio",
+  "quota": 10,
+  "tile": 32,
+  "grid_offset_y": 14,
+  "grid_cols": 30,
+  "grid_rows": 16,
+  "grid": [
+    "##############################",
+    "##############################",
+    "##############################",
+    "##############################",
+    "##############################",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "#LLLLLLLLLLLLLLLLLLLLLLLLLLLL#",
+    "##############################",
+    "##############################"
+  ],
+  "rugs": [],
+  "windows": [],
+  "decor": [
+    ["picture", 145, 52]
+  ],
+  "furniture": [
+    {"k": "sofa", "x": 246, "y": 382, "body": [100, 30], "sight": true, "hide": [246, 357]},
+    {"k": "armchair", "x": 700, "y": 385, "body": [42, 30], "hide": [700, 360]},
+    {"k": "table_s", "x": 585, "y": 394, "body": [52, 24]},
+    {"k": "chair", "x": 642, "y": 388, "body": [26, 18]},
+    {"k": "wardrobe", "x": 842, "y": 390, "body": [58, 36], "sight": true, "hide": [842, 354]},
+    {"k": "toybox", "x": 142, "y": 390, "body": [52, 24]}
+  ],
+  "presents": [
+    [185, 198, 0], [235, 205, 3], [320, 205, 1], [390, 180, 5],
+    [465, 205, 2], [545, 170, 4], [575, 255, 0], [720, 215, 3],
+    [790, 300, 1], [865, 260, 5], [145, 430, 2], [330, 425, 4],
+    [540, 475, 1], [745, 420, 0], [875, 455, 3]
+  ],
+  "noise": [
+    {"x": 175, "y": 250, "w": 70, "h": 34, "kind": "creak"},
+    {"x": 315, "y": 290, "w": 58, "h": 30, "kind": "creak"},
+    {"x": 430, "y": 215, "w": 54, "h": 28, "kind": "glass", "dec": [457, 236]},
+    {"x": 520, "y": 315, "w": 70, "h": 34, "kind": "creak"},
+    {"x": 675, "y": 260, "w": 42, "h": 28, "kind": "glass", "dec": [696, 282]},
+    {"x": 760, "y": 335, "w": 64, "h": 32, "kind": "creak"},
+    {"x": 115, "y": 440, "w": 54, "h": 28, "kind": "creak"},
+    {"x": 350, "y": 440, "w": 50, "h": 28, "kind": "glass", "dec": [375, 462]},
+    {"x": 825, "y": 420, "w": 52, "h": 30, "kind": "creak"}
+  ],
+  "lights": [
+    [116, 104, 150, [255, 170, 90], 0.7],
+    [360, 286, 120, [255, 190, 110], 0.5],
+    [640, 170, 170, [255, 180, 100], 0.55],
+    [820, 300, 140, [180, 205, 255], 0.45],
+    [500, 420, 130, [255, 190, 120], 0.4]
+  ],
+  "residents": [
+    {"type": "adult", "name": "Dona Horária", "speed": 42, "fov": 0.95, "range": 210, "wps": [[120, 180, 2.4], [420, 180, 2.0], [620, 180, 2.2], [820, 250, 2.2], [700, 420, 2.5], [400, 420, 2.2], [150, 420, 2.0]]},
+    {"type": "adult", "name": "O Aprendiz", "speed": 56, "fov": 1.15, "range": 155, "wps": [[500, 220, 1.8], [760, 250, 1.5], [820, 330, 1.8], [600, 350, 1.5], [430, 260, 1.6], [260, 300, 1.8]]}
+  ],
+  "entries": {
+    "side": {"x": 56, "y": 258, "spawn": [64, 258], "label": "Sair pela janela lateral", "kind": "window", "visual": false, "exit_offset": 0, "marker_offset": -18},
+    "window": {"x": 896, "y": 300, "spawn": [888, 300], "label": "Sair pela janela da oficina", "kind": "window", "visual": false, "exit_offset": 0, "marker_offset": -18},
+    "chimney": {"x": 150, "y": 420, "spawn": [184, 454], "label": "Subir pela chaminé", "kind": "fire", "visual": false, "exit_offset": 0, "marker_offset": -22},
+    "hatch": {"x": 480, "y": 474, "spawn": [480, 448], "label": "Sair pela porta principal", "kind": "door", "visual": false, "exit_offset": 0, "marker_offset": -18}
+  },
+  "no_walk": [
+    {"x": 72, "y": 346, "w": 100, "h": 112},
+    {"x": 40, "y": 202, "w": 95, "h": 30},
+    {"x": 288, "y": 202, "w": 100, "h": 30},
+    {"x": 774, "y": 202, "w": 100, "h": 30}
+  ],
+  "solids": [
+    {"x": 0, "y": 14, "w": 416, "h": 160},
+    {"x": 512, "y": 14, "w": 448, "h": 160},
+    {"x": 0, "y": 174, "w": 32, "h": 320},
+    {"x": 928, "y": 174, "w": 32, "h": 320},
+    {"x": 0, "y": 462, "w": 400, "h": 64},
+    {"x": 540, "y": 462, "w": 420, "h": 64},
+    {"x": 416, "y": 154, "w": 96, "h": 20},
+    {"x": 72, "y": 346, "w": 100, "h": 112},
+    {"x": 180, "y": 360, "w": 130, "h": 34},
+    {"x": 679, "y": 355, "w": 42, "h": 30},
+    {"x": 559, "y": 370, "w": 52, "h": 24},
+    {"x": 629, "y": 370, "w": 26, "h": 18},
+    {"x": 813, "y": 354, "w": 58, "h": 36},
+    {"x": 116, "y": 366, "w": 52, "h": 24}
+  ]
+}

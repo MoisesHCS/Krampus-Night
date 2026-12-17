@@ -1,0 +1,36 @@
+{
+  "house": {
+    "HX": 1600,
+    "Hb": 500,
+    "name": "Casa do Relógio",
+    "tex": "house3"
+  },
+  "entries": [
+    {"id": "side", "label": "Entrar pela porta lateral", "x": 1428, "y": 470, "ret": [1428, 500], "sfx": "door"},
+    {"id": "window", "label": "Entrar pela janela da oficina", "x": 1772, "y": 430, "ret": [1772, 460], "sfx": "door"},
+    {"id": "chimney", "label": "Descer pela chaminé", "x": 1500, "y": 350, "ret": [1500, 340], "sfx": "climb"},
+    {"id": "hatch", "label": "Entrar pelo alçapão", "x": 1690, "y": 508, "ret": [1690, 538], "sfx": "door"},
+    {"id": "front", "label": "Porta principal (trancada)", "x": 1600, "y": 515, "locked": true}
+  ],
+  "props": [
+    {"tex": "house3", "x": 1600, "y": 500, "ox": 0.5, "oy": 1, "depth": 506},
+    {"tex": "lamp", "x": 1450, "y": 535, "ox": 0.5, "oy": 1, "depth": 535},
+    {"tex": "lamp", "x": 1750, "y": 535, "ox": 0.5, "oy": 1, "depth": 535},
+    {"tex": "crate", "x": 1790, "y": 510, "ox": 0.5, "oy": 1, "depth": 510},
+    {"tex": "woodpile", "x": 1430, "y": 525, "ox": 0.5, "oy": 1, "depth": 525}
+  ],
+  "solids": [
+    {"x": 1540, "y": 238, "w": 120, "h": 155},
+    {"x": 1445, "y": 375, "w": 105, "h": 65},
+    {"x": 1655, "y": 375, "w": 105, "h": 65},
+    {"x": 1490, "y": 365, "w": 220, "h": 75},
+    {"x": 1440, "y": 425, "w": 110, "h": 75},
+    {"x": 1650, "y": 425, "w": 110, "h": 75},
+    {"x": 1540, "y": 435, "w": 120, "h": 65}
+  ],
+  "lights": [
+    {"x": 1500, "y": 410, "r": 120, "a": 0.9, "color": [255, 180, 95]},
+    {"x": 1700, "y": 410, "r": 120, "a": 0.9, "color": [255, 180, 95]},
+    {"x": 1600, "y": 320, "r": 150, "a": 0.55, "color": [255, 190, 120]}
+  ]
+}

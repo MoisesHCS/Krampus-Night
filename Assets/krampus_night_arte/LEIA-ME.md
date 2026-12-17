@@ -10,7 +10,7 @@ Resolução do jogo HTML: 960x540.
 
 ## Pastas
 - mapas/vila_chao.png (2560x1536): o chão da vila já pintado (neve, estrada, trilha, praça, riacho, ponte, piso do castelo).
-  casa_h1_fundo.png e casa_h2_fundo.png (960x540): interior pronto (piso + paredes) das duas casas.
+  casa_h1_fundo.png, casa_h2_fundo.png e casa_h3_fundo.png (960x540): interiores prontos (piso + paredes) das casas.
 - exterior/: casas, pinheiros, árvore de Natal, barracas, torre, portão, muralha, tochas, postes etc.
 - interior/: móveis, lareira (fire_0/1 animam), árvore interna (treein_0/1), tapetes, janelas, portas.
 - personagens/: adulto, criança e cão (4 direções x 4 frames; cão 2 frames + dog_sleep). Animação andando: 6 fps.
@@ -28,9 +28,9 @@ Exceções (origem no centro): presentes, tapetes, janelas e quadros na parede, 
 - solids: retângulos de colisão (x, y, w, h = canto superior esquerdo) - viram StaticBody2D/CollisionShape2D.
 - lights: posições das luzes quentes (poste, tocha, janela, árvore da praça).
 - interactables: pontos de interação (entradas das casas, placa, portão), com raio.
-- houses / entries: posição das 3 entradas de cada casa (porta dos fundos, janela, chaminé) e a porta da frente trancada.
+- houses / entries: posição das entradas de cada casa (porta, janela, chaminé e, na Casa do Relógio, alçapão) e a porta principal trancada.
 
-## dados/casa_h1.json e casa_h2.json
+## dados/casa_h1.json, casa_h2.json e casa_h3.json
 - grid: 30 colunas x 16 linhas de 32 px, '#' = parede, letra = tipo de piso. grid_offset_y = 14 (o grid começa em y=14).
 - furniture: cada móvel (k = nome da textura, x, y, body=[largura, altura] da colisão, sight=bloqueia visão, hide=ponto de esconderijo).
 - presents [x, y, cor], noise (zonas de tábua que range / vidro), residents (rota de patrulha com tempo de espera),

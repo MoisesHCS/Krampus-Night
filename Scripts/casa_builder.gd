@@ -1,5 +1,5 @@
 extends Node2D
-## Monta o interior de uma casa lendo casa_h1.json / casa_h2.json.
+## Monta o interior de uma casa lendo casa_h1.json / casa_h2.json / casa_h3.json.
 ## A casa é escolhida em Jogo.casa_id (a vila define isso ao entrar).
 
 @export var krampus_scene: PackedScene = preload("res://Scenes/krampus.tscn")
@@ -90,7 +90,11 @@ func _decoracao() -> void:
 		_add(Jogo.sprite(r[0], Vector2(r[1], r[2]), 0.5, 0.5), -90)
 	for d in _dados["decor"]:
 		_add(Jogo.sprite(d[0], Vector2(d[1], d[2]), 0.5, 0.5), -80)
-	var janelas := [[100, 52], [560, 52]] if Jogo.casa_id == "h1" else [[110, 52], [610, 52]]
+	var janelas: Array
+	if _dados.has("windows"):
+		janelas = _dados["windows"]
+	else:
+		janelas = [[100, 52], [560, 52]] if Jogo.casa_id == "h1" else [[110, 52], [610, 52]]
 	for j in janelas:
 		_add(Jogo.sprite("win_in", Vector2(j[0], j[1]), 0.5, 0.5), -80)
 
@@ -129,14 +133,15 @@ func _presentes_criar() -> void:
 func _entradas() -> void:
 	for chave in _dados["entries"]:
 		var e: Dictionary = _dados["entries"][chave]
-		match e["kind"]:
-			"door":
-				_add(Jogo.sprite("door_in", Vector2(e["x"], 78)), -70)
-			"window":
-				_add(Jogo.sprite("win_open", Vector2(e["x"], 52), 0.5, 0.5), -70)
+		if e.get("visual", true):
+			match e["kind"]:
+				"door":
+					_add(Jogo.sprite("door_in", Vector2(e["x"], e.get("sprite_y", 78))), -70)
+				"window":
+					_add(Jogo.sprite("win_open", Vector2(e["x"], e.get("sprite_y", 52)), 0.5, 0.5), -70)
 		var fogo: bool = e["kind"] == "fire"
-		_saidas.append({"id": chave, "pos": Vector2(e["x"], e["y"] + (22.0 if fogo else 24.0)), "label": e["label"]})
-		var m := Jogo.sprite("marker", Vector2(e["x"], e["y"] + (-10.0 if fogo else 8.0)))
+		_saidas.append({"id": chave, "pos": Vector2(e["x"], e["y"] + float(e.get("exit_offset", 22.0 if fogo else 24.0))), "label": e["label"]})
+		var m := Jogo.sprite("marker", Vector2(e["x"], e["y"] + float(e.get("marker_offset", -10.0 if fogo else 8.0))))
 		if m:
 			m.z_index = 50
 			add_child(m)
@@ -158,7 +163,11 @@ func _colisoes() -> void:
 
 func _jogador() -> void:
 	_k = krampus_scene.instantiate()
-	var e: Dictionary = _dados["entries"][Jogo.casa_entrada]
+	var entrada_id := Jogo.casa_entrada
+	if not _dados["entries"].has(entrada_id):
+		push_warning("Entrada '%s' não existe em %s; usando a entrada lateral." % [entrada_id, Jogo.casa_id])
+		entrada_id = "side" if _dados["entries"].has("side") else _dados["entries"].keys()[0]
+	var e: Dictionary = _dados["entries"][entrada_id]
 	_k.position = Vector2(e["spawn"][0], e["spawn"][1])
 	add_child(_k)
 	jogador = _k
@@ -198,6 +207,8 @@ func _navegacao() -> void:
 		_bloqueios.append(Rect2(f["x"] - bw / 2.0 - 6.0, f["y"] - bh - 6.0, bw + 12.0, bh + 12.0))
 		if f.get("sight", false):
 			_visao.append(Rect2(f["x"] - bw / 2.0, f["y"] - bh, bw, bh))
+	for r in _dados.get("no_walk", []):
+		_bloqueios.append(Rect2(r["x"], r["y"], r["w"], r["h"]))
 	_astar.region = Rect2i(0, 0, 30, 16)
 	_astar.cell_size = Vector2(32, 32)
 	_astar.offset = Vector2(16, 14 + 16)  # posições = centro de cada célula
@@ -290,9 +301,10 @@ func _criar_moradores() -> void:
 		add_child(m)
 		m.iniciar(self, r, _camada)
 		_moradores.append(m)
-	_cao = Cao.new()
-	add_child(_cao)
-	_cao.iniciar(self, Vector2(_dados["dog"]["x"], _dados["dog"]["y"]))
+	if _dados.has("dog"):
+		_cao = Cao.new()
+		add_child(_cao)
+		_cao.iniciar(self, Vector2(_dados["dog"]["x"], _dados["dog"]["y"]))
 
 
 func _zonas_de_ruido() -> void:
@@ -405,6 +417,10 @@ func _tremer() -> void:
 
 func _spawn_vila(id_entrada: String) -> void:
 	var vila := Jogo.carregar_json("dados/vila.json")
+	if Jogo.casa_id == "h3":
+		var extra := Jogo.carregar_json("dados/casa_h3_vila.json")
+		if not extra.is_empty():
+			vila["entries"]["h3"] = extra["entries"]
 	for e in vila["entries"][Jogo.casa_id]:
 		if e["id"] == id_entrada:
 			Jogo.spawn = Vector2(e["ret"][0], e["ret"][1])
@@ -422,7 +438,7 @@ func _atualizar_hud() -> void:
 
 
 func _atualizar_estado() -> void:
-	var alerta := _cao.estado == "guarda"
+	var alerta := _cao != null and _cao.estado == "guarda"
 	for m in _moradores:
 		if m.em_alerta():
 			alerta = true

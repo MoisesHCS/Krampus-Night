@@ -10,7 +10,7 @@ ESC ................. pausar
 M ................... ligar / desligar o som
 
 COMO JOGAR
-- Invada as 2 casas da vila pelas entradas
+- Invada as 3 casas da vila pelas entradas
   (janela, porta dos fundos ou chaminé).
 - Roube os presentes sem entrar no cone de
   visão de moradores e animais.

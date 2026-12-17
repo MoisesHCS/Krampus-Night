@@ -6,12 +6,12 @@ Jogo de furtividade em visão de cima (*top-down*) com tema de Natal. Você cont
 
 ## Como jogar
 
-- Invada as duas casas da vila pelas entradas (porta dos fundos, janela lateral ou chaminé).
+- Invada as três casas da vila pelas entradas (porta dos fundos, janela lateral, chaminé ou alçapão).
 - Roube a **cota de presentes** de cada casa e fuja por uma saída.
 - Evite o **cone de visão** dos moradores. Se eles te virem, você é descoberto.
 - Tábuas que rangem, enfeites de vidro e o cachorro fazem barulho e chamam os moradores. Ande devagar com **Shift** para não fazer barulho.
 - Esconda-se em sofás, armários e na árvore de Natal.
-- Depois de saquear as duas casas, siga a estrada até o castelo.
+- Depois de saquear as três casas, siga a estrada até o castelo.
 
 ### Controles
 
@@ -34,9 +34,9 @@ Baixe a versão mais recente na página de **[Releases](../../releases/latest)**
 
 ## Capturas de tela
 
-| Vila | Casa Norte | Casa Sul |
-|---|---|---|
-| ![Vila](docs/img/vila.jpg) | ![Casa Norte](docs/img/casa1.jpg) | ![Casa Sul](docs/img/casa2.jpg) |
+| Vila | Casa Norte | Casa Sul | Casa do Relógio |
+|---|---|---|---|
+| ![Vila](docs/img/vila.jpg) | ![Casa Norte](docs/img/casa1.jpg) | ![Casa Sul](docs/img/casa2.jpg) | ![Casa do Relógio](docs/img/casa3.png) |
 
 ## Tecnologias
 

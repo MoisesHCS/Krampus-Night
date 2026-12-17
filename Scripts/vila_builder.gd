@@ -13,6 +13,19 @@ var _dados: Dictionary
 var _k: CharacterBody2D
 var _hud: Hud
 var _inter: Array = []
+var _luzes_casa_h3: Array[PointLight2D] = []
+var _dados_luzes_h3: Array = []
+
+
+func _adicionar_casa_h3() -> void:
+	var extra := Jogo.carregar_json("dados/casa_h3_vila.json")
+	if extra.is_empty():
+		return
+	_dados["houses"]["h3"] = extra["house"]
+	_dados["entries"]["h3"] = extra["entries"]
+	_dados["props"].append_array(extra["props"])
+	_dados["solids"].append_array(extra["solids"])
+	_dados_luzes_h3 = extra["lights"]
 
 
 func _ready() -> void:
@@ -22,6 +35,7 @@ func _ready() -> void:
 	_dados = Jogo.carregar_json("dados/vila.json")
 	if _dados.is_empty():
 		return
+	_adicionar_casa_h3()
 
 	_criar_chao()
 	_criar_props()
@@ -116,6 +130,12 @@ func _criar_luzes() -> void:
 		var c: Array = l["color"]
 		var cor := Color8(int(c[0]), int(c[1]), int(c[2]))
 		add_child(Jogo.nova_luz(Vector2(l["x"], l["y"]), l["r"], cor, l["a"] * energia_luz))
+	for l in _dados_luzes_h3:
+		var c: Array = l["color"]
+		var luz := Jogo.nova_luz(Vector2(l["x"], l["y"]), l["r"], Color8(int(c[0]), int(c[1]), int(c[2])), 0.0)
+		luz.energy = 0.0
+		_luzes_casa_h3.append(luz)
+		add_child(luz)
 	# luz fria que acompanha o Krampus
 	_k.add_child(Jogo.nova_luz(Vector2(0, -24), 120.0, Color(0.8, 0.8, 1.0), 0.6))
 
@@ -155,6 +175,10 @@ func _rotulo(it: Dictionary) -> String:
 func _process(_delta: float) -> void:
 	if _k == null:
 		return
+	var perto_da_casa_h3 := _k.global_position.distance_to(Vector2(1600, 500)) < 250.0
+	for i in _luzes_casa_h3.size():
+		var alvo := float(_dados_luzes_h3[i]["a"]) * energia_luz if perto_da_casa_h3 else 0.0
+		_luzes_casa_h3[i].energy = move_toward(_luzes_casa_h3[i].energy, alvo, _delta * 2.5)
 	if _k.travado:
 		_hud.prompt("")
 		return
@@ -172,12 +196,38 @@ func _process(_delta: float) -> void:
 
 func _agir(it: Dictionary) -> void:
 	if not it.has("casa"):
+		if it.get("rotulo", "") == "Examinar o portÃ£o":
+			Som.sfx(self, "locked")
+		_hud.msg(it["msg"], 7.0)
+		return
+	var casa: String = it["casa"]
+	var e: Dictionary = it["entrada"]
+	if e.get("locked", false):
+		Som.sfx(self, "locked")
+		_hud.msg("A porta principal esta trancada. Tente a porta lateral, a janela, a chamine ou o alcapao.", 3.5)
+	elif Jogo.concluidas.get(casa, false):
+		Som.sfx(self, "locked")
+		_hud.msg("Esta casa ja foi saqueada. Siga para a outra!", 3.0)
+	else:
+		Jogo.casa_id = casa
+		Jogo.casa_entrada = e["id"]
+		Som.sfx(self, e.get("sfx", "door"))
+		_k.travado = true
+		_hud.ir_para("res://Scenes/casa.tscn")
+
+
+func _agir_legado(it: Dictionary) -> void:
+	if not it.has("casa"):
 		if it.get("rotulo", "") == "Examinar o portão":
 			Som.sfx(self, "locked")
 		_hud.msg(it["msg"], 7.0)
 		return
 	var casa: String = it["casa"]
 	var e: Dictionary = it["entrada"]
+	if e.get("locked", false):
+		Som.sfx(self, "locked")
+		_hud.msg("A porta principal esta trancada. Tente a porta lateral, a janela, a chaminé ou o alçapão.", 3.5)
+		return
 	if e.get("locked", false):
 		Som.sfx(self, "locked")
 		_hud.msg("A porta da frente está trancada. Tente a janela lateral, a porta dos fundos ou a chaminé.", 3.5)
@@ -195,18 +245,42 @@ func _agir(it: Dictionary) -> void:
 func _atualizar_hud() -> void:
 	_hud.set_contador("TOTAL ROUBADO", str(Jogo.total_presentes()))
 	_hud.set_estado("")
-	var h1: bool = Jogo.concluidas.get("h1", false)
-	var h2: bool = Jogo.concluidas.get("h2", false)
-	if h1 and h2:
+	var faltantes: Array = []
+	for id in _dados["houses"]:
+		if not Jogo.concluidas.get(id, false):
+			faltantes.append(_dados["houses"][id]["name"])
+	if faltantes.is_empty():
 		_hud.set_objetivo("Siga a estrada até o castelo (leste)")
-	elif h1 or h2:
-		_hud.set_objetivo("Invada a %s" % ("Casa Sul" if h1 else "Casa Norte"))
+	elif faltantes.size() == 1:
+		_hud.set_objetivo("Invada a %s" % faltantes[0])
 	else:
-		_hud.set_objetivo("Invada a Casa Norte ou a Casa Sul")
+		_hud.set_objetivo("Invada uma das %d casas restantes" % faltantes.size())
 
 
 func _mensagem_inicial() -> void:
-	if Jogo.concluidas.has("h1") and Jogo.concluidas.has("h2"):
+	var todas := true
+	for id in _dados["houses"]:
+		if not Jogo.concluidas.get(id, false):
+			todas = false
+			break
+	if todas:
+		if Jogo.final_visto:
+			_hud.msg("As tres casas foram saqueadas! Siga a estrada ate o castelo (leste).", 6.0)
+		else:
+			Jogo.final_visto = true
+			_tela_final()
+	elif not Jogo.intro_vista:
+		Jogo.intro_vista = true
+		_hud.msg("Noite de Natal... Invada as tres casas da vila, roube os presentes e siga ate o castelo. Aproxime-se das entradas e aperte E.", 7.0)
+
+
+func _mensagem_inicial_legado() -> void:
+	var todas := true
+	for id in _dados["houses"]:
+		if not Jogo.concluidas.get(id, false):
+			todas = false
+			break
+	if todas:
 		if Jogo.final_visto:
 			_hud.msg("As duas casas foram saqueadas! Siga a estrada até o castelo (leste).", 6.0)
 		else:
@@ -218,6 +292,17 @@ func _mensagem_inicial() -> void:
 
 
 func _tela_final() -> void:
+	_k.travado = true
+	await get_tree().create_timer(0.9).timeout
+	Som.sfx(self, "win")
+	var corpo := "As tres casas foram saqueadas!\nPresentes roubados: %d\nO castelo ainda guarda seus segredos..." % Jogo.total_presentes()
+	_hud.painel_opcoes("PROTOTIPO CONCLUIDO!", corpo, [
+		{"texto": "Continuar explorando a vila", "cb": func(): _k.travado = false},
+		{"texto": "Menu principal", "cb": func(): _hud.ir_para("res://Scenes/menu.tscn")},
+	])
+
+
+func _tela_final_legado() -> void:
 	_k.travado = true
 	await get_tree().create_timer(0.9).timeout
 	Som.sfx(self, "win")
