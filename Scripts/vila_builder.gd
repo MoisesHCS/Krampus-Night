@@ -23,9 +23,39 @@ func _adicionar_casa_h3() -> void:
 		return
 	_dados["houses"]["h3"] = extra["house"]
 	_dados["entries"]["h3"] = extra["entries"]
+	_limpar_terreno(extra.get("remove", {}))
 	_dados["props"].append_array(extra["props"])
 	_dados["solids"].append_array(extra["solids"])
 	_dados_luzes_h3 = extra["lights"]
+
+
+## Tira da vila as árvores/troncos que ficariam em cima da casa nova e de suas entradas.
+## "remove" vem de casa_h3_vila.json: props [[tex, x, y]] e solids [[x, y, w, h]].
+func _limpar_terreno(remove: Dictionary) -> void:
+	var props_fora: Array = remove.get("props", [])
+	var solidos_fora: Array = remove.get("solids", [])
+	if props_fora.is_empty() and solidos_fora.is_empty():
+		return
+	var props_ok: Array = []
+	for p in _dados["props"]:
+		var sai := false
+		for r in props_fora:
+			if p["tex"] == r[0] and int(p["x"]) == int(r[1]) and int(p["y"]) == int(r[2]):
+				sai = true
+				break
+		if not sai:
+			props_ok.append(p)
+	_dados["props"] = props_ok
+	var solidos_ok: Array = []
+	for s in _dados["solids"]:
+		var sai := false
+		for r in solidos_fora:
+			if int(s["x"]) == int(r[0]) and int(s["y"]) == int(r[1]) and int(s["w"]) == int(r[2]) and int(s["h"]) == int(r[3]):
+				sai = true
+				break
+		if not sai:
+			solidos_ok.append(s)
+	_dados["solids"] = solidos_ok
 
 
 func _ready() -> void:
@@ -196,28 +226,6 @@ func _process(_delta: float) -> void:
 
 func _agir(it: Dictionary) -> void:
 	if not it.has("casa"):
-		if it.get("rotulo", "") == "Examinar o portÃ£o":
-			Som.sfx(self, "locked")
-		_hud.msg(it["msg"], 7.0)
-		return
-	var casa: String = it["casa"]
-	var e: Dictionary = it["entrada"]
-	if e.get("locked", false):
-		Som.sfx(self, "locked")
-		_hud.msg("A porta principal esta trancada. Tente a porta lateral, a janela, a chamine ou o alcapao.", 3.5)
-	elif Jogo.concluidas.get(casa, false):
-		Som.sfx(self, "locked")
-		_hud.msg("Esta casa ja foi saqueada. Siga para a outra!", 3.0)
-	else:
-		Jogo.casa_id = casa
-		Jogo.casa_entrada = e["id"]
-		Som.sfx(self, e.get("sfx", "door"))
-		_k.travado = true
-		_hud.ir_para("res://Scenes/casa.tscn")
-
-
-func _agir_legado(it: Dictionary) -> void:
-	if not it.has("casa"):
 		if it.get("rotulo", "") == "Examinar o portão":
 			Som.sfx(self, "locked")
 		_hud.msg(it["msg"], 7.0)
@@ -226,11 +234,7 @@ func _agir_legado(it: Dictionary) -> void:
 	var e: Dictionary = it["entrada"]
 	if e.get("locked", false):
 		Som.sfx(self, "locked")
-		_hud.msg("A porta principal esta trancada. Tente a porta lateral, a janela, a chaminé ou o alçapão.", 3.5)
-		return
-	if e.get("locked", false):
-		Som.sfx(self, "locked")
-		_hud.msg("A porta da frente está trancada. Tente a janela lateral, a porta dos fundos ou a chaminé.", 3.5)
+		_hud.msg("A porta da frente está trancada. Tente a janela, a chaminé ou o portão lateral.", 3.5)
 	elif Jogo.concluidas.get(casa, false):
 		Som.sfx(self, "locked")
 		_hud.msg("Esta casa já foi saqueada. Siga para a outra!", 3.0)
@@ -240,6 +244,7 @@ func _agir_legado(it: Dictionary) -> void:
 		Som.sfx(self, e.get("sfx", "door"))
 		_k.travado = true
 		_hud.ir_para("res://Scenes/casa.tscn")
+
 
 
 func _atualizar_hud() -> void:
@@ -265,48 +270,21 @@ func _mensagem_inicial() -> void:
 			break
 	if todas:
 		if Jogo.final_visto:
-			_hud.msg("As tres casas foram saqueadas! Siga a estrada ate o castelo (leste).", 6.0)
+			_hud.msg("As três casas foram saqueadas! Siga a estrada até o castelo (leste).", 6.0)
 		else:
 			Jogo.final_visto = true
 			_tela_final()
 	elif not Jogo.intro_vista:
 		Jogo.intro_vista = true
-		_hud.msg("Noite de Natal... Invada as tres casas da vila, roube os presentes e siga ate o castelo. Aproxime-se das entradas e aperte E.", 7.0)
+		_hud.msg("Noite de Natal... Invada as três casas da vila, roube os presentes e siga até o castelo. Aproxime-se das entradas e aperte E.", 7.0)
 
-
-func _mensagem_inicial_legado() -> void:
-	var todas := true
-	for id in _dados["houses"]:
-		if not Jogo.concluidas.get(id, false):
-			todas = false
-			break
-	if todas:
-		if Jogo.final_visto:
-			_hud.msg("As duas casas foram saqueadas! Siga a estrada até o castelo (leste).", 6.0)
-		else:
-			Jogo.final_visto = true
-			_tela_final()
-	elif not Jogo.intro_vista:
-		Jogo.intro_vista = true
-		_hud.msg("Noite de Natal... Invada as casas da vila, roube os presentes e siga a estrada até o castelo. Aproxime-se das entradas e aperte E.", 7.0)
 
 
 func _tela_final() -> void:
 	_k.travado = true
 	await get_tree().create_timer(0.9).timeout
 	Som.sfx(self, "win")
-	var corpo := "As tres casas foram saqueadas!\nPresentes roubados: %d\nO castelo ainda guarda seus segredos..." % Jogo.total_presentes()
-	_hud.painel_opcoes("PROTOTIPO CONCLUIDO!", corpo, [
-		{"texto": "Continuar explorando a vila", "cb": func(): _k.travado = false},
-		{"texto": "Menu principal", "cb": func(): _hud.ir_para("res://Scenes/menu.tscn")},
-	])
-
-
-func _tela_final_legado() -> void:
-	_k.travado = true
-	await get_tree().create_timer(0.9).timeout
-	Som.sfx(self, "win")
-	var corpo := "As duas casas foram saqueadas!\nPresentes roubados: %d\nO castelo ainda guarda seus segredos..." % Jogo.total_presentes()
+	var corpo := "As três casas foram saqueadas!\nPresentes roubados: %d\nO castelo ainda guarda seus segredos..." % Jogo.total_presentes()
 	_hud.painel_opcoes("PROTÓTIPO CONCLUÍDO!", corpo, [
 		{"texto": "Continuar explorando a vila", "cb": func(): _k.travado = false},
 		{"texto": "Menu principal", "cb": func(): _hud.ir_para("res://Scenes/menu.tscn")},

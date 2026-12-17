@@ -41,7 +41,9 @@ func _ready() -> void:
 	_dados = Jogo.carregar_json("dados/casa_%s.json" % Jogo.casa_id)
 	if _dados.is_empty():
 		return
-	_cota = int(_dados["quota"])
+	# A cota é o mínimo para concluir a casa: nunca exige mais presentes do que existem
+	# (e quem quiser pode pegar todos os outros mesmo assim).
+	_cota = mini(int(_dados["quota"]), _dados["presents"].size())
 
 	var fundo := Sprite2D.new()
 	fundo.texture = load(Jogo.BASE + "mapas/casa_%s_fundo.png" % Jogo.casa_id)
@@ -431,10 +433,13 @@ func _spawn_vila(id_entrada: String) -> void:
 func _atualizar_hud() -> void:
 	_hud.set_contador("PRESENTES", "%d / %d" % [_pegos, _cota])
 	var falta := _cota - _pegos
+	var total := _presentes.size()
 	if falta > 0:
-		_hud.set_objetivo("Pegue mais %d presente%s" % [falta, "s" if falta > 1 else ""])
+		_hud.set_objetivo("Pegue mais %d presente%s (a casa tem %d, não precisa de todos)" % [falta, "s" if falta > 1 else "", total])
+	elif _pegos < total:
+		_hud.set_objetivo("Cota cumprida! Fuja por uma saída (ou pegue mais)")
 	else:
-		_hud.set_objetivo("Fuja por uma saída!")
+		_hud.set_objetivo("Casa limpa! Fuja por uma saída!")
 
 
 func _atualizar_estado() -> void:
@@ -538,7 +543,7 @@ func _tentar_sair(saida: Dictionary) -> void:
 	var falta := _cota - _pegos
 	if falta > 0:
 		Som.sfx(self, "locked")
-		_hud.msg("Ainda faltam %d presentes para a cota desta casa!" % falta, 3.0)
+		_hud.msg("Ainda faltam %d presente%s para a cota (você não precisa pegar todos os presentes da casa)." % [falta, "s" if falta > 1 else ""], 3.5)
 		return
 	congelado = true
 	_k.travado = true
